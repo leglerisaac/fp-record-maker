@@ -130,29 +130,6 @@ app.post("/api/convert", upload.fields([{ name: "midi", maxCount: 1 }, { name: "
   registerWorkerHandlers({ worker, res, fileA, fileB, jobId });
 });
 
-app.post("/api/convert-audio", upload.single("audio"), (req, res) => {
-  const fileA = req.file;
-  if (!fileA) {
-    return res.status(400).json({ error: "No audio file uploaded." });
-  }
-  const jobId = req.body.jobId;
-  const mode = req.body.mode === "poly" ? "poly" : "mono";
-  const startSeconds = Math.max(0, Number(req.body.startSeconds || 0));
-  const durationSeconds = Math.max(6, Math.min(60, Number(req.body.durationSeconds || 36)));
-
-  const worker = new Worker(path.join(__dirname, "audio_worker.js"), {
-    workerData: {
-      audioBuffer: fileA.buffer,
-      labelA: path.parse(fileA.originalname).name,
-      mode,
-      startSeconds,
-      durationSeconds
-    }
-  });
-
-  registerWorkerHandlers({ worker, res, fileA, fileB: null, jobId });
-});
-
 app.listen(PORT, "127.0.0.1", () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
