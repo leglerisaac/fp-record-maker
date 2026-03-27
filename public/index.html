@@ -68,6 +68,19 @@
 
         <details class="details experimental">
           <summary>Experimental Features</summary>
+          <form id="pdfForm" class="exp-panel">
+            <div class="file-row">
+              <div class="file-wrap">
+                <label class="file">
+                  <input type="file" name="pdf" accept=".pdf" />
+                  <span id="pdfLabel">Select Sheet Music (PDF)</span>
+                  <span id="clearPdf" class="file-clear" role="button" aria-label="Clear PDF" title="Clear PDF">×</span>
+                </label>
+              </div>
+            </div>
+            <button type="submit">Convert PDF to STL</button>
+            <p class="micro warning">Experimental: PDF sheet music requires OMR and may misread notes. Results can be incomplete or incorrect.</p>
+          </form>
           <form id="audioForm" class="exp-panel">
             <div class="file-row">
               <div class="file-wrap">

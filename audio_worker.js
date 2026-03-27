@@ -66,12 +66,12 @@ const GEOM = {
   hStockDouble: 4.75,
   rStock: 60.58,
   oDrive: 21.765,
-  rDrive: 1.565,
+  rDrive: 1.65,
   hInset: 1.5,
   rInset: 25.6,
   hGroove: 1.5,
   overlap: 0.2,
-  rCenter: 3.25,
+  rCenter: 3.35,
   segments: 160
 };
 
@@ -231,6 +231,8 @@ function buildCurvedLabel(text, side, hStock) {
 
   const fontHeight = 4.6;
   const strokeSize = 0.55;
+  const textDepth = 0.6;
+  const embed = 0.2;
   const arcRadius = Math.min(15.5, GEOM.rInset - 8.0);
 
   const glyphs = [];
@@ -244,7 +246,7 @@ function buildCurvedLabel(text, side, hStock) {
       .filter((line) => line.length >= 2)
       .map((line) => {
         const p = path2.fromPoints({}, line);
-        return extrudeRectangular({ height: 0.6, size: strokeSize }, p);
+        return extrudeRectangular({ height: textDepth, size: strokeSize }, p);
       });
     if (!strokes.length) {
       glyphs.push({ char: ch, width: fontHeight * 0.6, geom: null });
@@ -284,26 +286,26 @@ function buildCurvedLabel(text, side, hStock) {
   if (side === "B") {
     text3d = rotateZ(Math.PI, text3d);
     text3d = rotateX(Math.PI, text3d);
-    return translate([0, 0, 0], text3d);
+    return translate([0, 0, textDepth - embed], text3d);
   }
 
   text3d = rotateZ(Math.PI, text3d);
-  return translate([0, 0, hStock - 0.1], text3d);
+  return translate([0, 0, hStock - textDepth + embed], text3d);
 }
 
 function createPin(inner, outer, angleRad, side, includeBottomGrooves) {
   const g = getGeom(includeBottomGrooves);
   const sizeX = outer - inner;
   const sizeY = 0.8;
-  const sizeZ = g.hGroove + g.overlap;
+  const sizeZ = g.hGroove;
   let pin = cuboid({
     size: [sizeX, sizeY, sizeZ],
     center: [sizeX / 2, sizeY / 2, sizeZ / 2]
   });
   if (side === "B") {
-    pin = translate([inner, -0.5, -g.overlap], pin);
+    pin = translate([inner, -0.5, 0], pin);
   } else {
-    pin = translate([inner, -0.5, g.hStock - g.hGroove - g.overlap], pin);
+    pin = translate([inner, -0.5, g.hStock - g.hGroove], pin);
   }
   pin = rotateZ(angleRad, pin);
   return pin;
@@ -479,6 +481,7 @@ async function run() {
     } else {
       events = await extractMonophonic(samples, sampleRate);
     }
+    // keep original event order
 
     const sourceDuration = samples.length / sampleRate;
     const { scale, gap } = computeTimingScale(sourceDuration);

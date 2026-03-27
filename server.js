@@ -1,7 +1,13 @@
 const path = require("path");
+const os = require("os");
+const fs = require("fs/promises");
 const express = require("express");
 const multer = require("multer");
 const { Worker } = require("worker_threads");
+const { execFile } = require("child_process");
+const { promisify } = require("util");
+
+const execFileAsync = promisify(execFile);
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -109,6 +115,33 @@ function registerWorkerHandlers({ worker, res, fileA, fileB, jobId }) {
   });
 }
 
+async function findFirstFile(dir, exts) {
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const found = await findFirstFile(full, exts);
+      if (found) return found;
+    } else {
+      const ext = path.extname(entry.name).toLowerCase();
+      if (exts.includes(ext)) return full;
+    }
+  }
+  return null;
+}
+
+async function runAudiveris(pdfPath, outDir) {
+  const cmd = process.env.AUDIVERIS_CMD || "audiveris";
+  const args = ["-batch", "-export", "-output", outDir, pdfPath];
+  await execFileAsync(cmd, args, { timeout: 10 * 60 * 1000 });
+}
+
+async function runMusicXmlToMidi(xmlPath, midiPath) {
+  const python = process.env.PYTHON_BIN || "python3";
+  const script = path.join(__dirname, "scripts", "musicxml_to_midi.py");
+  await execFileAsync(python, [script, xmlPath, midiPath], { timeout: 5 * 60 * 1000 });
+}
+
 app.post("/api/convert", upload.fields([{ name: "midi", maxCount: 1 }, { name: "midiB", maxCount: 1 }]), (req, res) => {
   const fileA = req.files?.midi?.[0];
   const fileB = req.files?.midiB?.[0];
@@ -128,6 +161,71 @@ app.post("/api/convert", upload.fields([{ name: "midi", maxCount: 1 }, { name: "
   });
 
   registerWorkerHandlers({ worker, res, fileA, fileB, jobId });
+});
+
+app.post("/api/convert-pdf", upload.single("pdf"), async (req, res) => {
+  const fileA = req.file;
+  if (!fileA) {
+    return res.status(400).json({ error: "No PDF file uploaded." });
+  }
+  const jobId = req.body.jobId;
+  const job = jobId ? jobs.get(jobId) : null;
+  const updateStage = (stage, pct) => {
+    if (!job) return;
+    if (stage) job.stage = stage;
+    if (Number.isFinite(pct)) job.progress = pct;
+    for (const send of job.clients) {
+      if (stage) send("stage", stage);
+      if (Number.isFinite(pct)) send("progress", pct);
+    }
+  };
+
+  const safeName = (name) => name.replace(/[\\/:%*?"<>|]/g, "").trim();
+  const baseName = safeName(path.parse(fileA.originalname).name || "sheet");
+
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "fp-omr-"));
+  const pdfPath = path.join(tempRoot, `${baseName}.pdf`);
+  const omrOut = path.join(tempRoot, "omr");
+  const midiPath = path.join(tempRoot, `${baseName}.midi`);
+
+  try {
+    await fs.writeFile(pdfPath, fileA.buffer);
+    await fs.mkdir(omrOut, { recursive: true });
+
+    updateStage("parse", 5);
+    await runAudiveris(pdfPath, omrOut);
+    updateStage("map", 35);
+
+    const xmlPath = await findFirstFile(omrOut, [".mxl", ".musicxml", ".xml"]);
+    if (!xmlPath) {
+      throw new Error("Audiveris did not output a MusicXML file.");
+    }
+
+    await runMusicXmlToMidi(xmlPath, midiPath);
+    updateStage("build", 55);
+
+    const midiBuffer = await fs.readFile(midiPath);
+    const worker = new Worker(path.join(__dirname, "worker.js"), {
+      workerData: {
+        midiBufferA: midiBuffer,
+        midiBufferB: null,
+        labelA: baseName,
+        labelB: null
+      }
+    });
+
+    registerWorkerHandlers({ worker, res, fileA: { originalname: `${baseName}.midi` }, fileB: null, jobId });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message || "Failed to convert PDF." });
+    if (jobId) jobs.delete(jobId);
+  } finally {
+    try {
+      await fs.rm(tempRoot, { recursive: true, force: true });
+    } catch (err) {
+      console.error("Failed to clean temp folder", err);
+    }
+  }
 });
 
 app.post("/api/convert-audio", upload.single("audio"), (req, res) => {

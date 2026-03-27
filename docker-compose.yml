@@ -1,6 +1,11 @@
 version: "3.8"
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        AUDIVERIS_VERSION: "5.9.0"
+    environment:
+      - AUDIVERIS_CMD=/opt/audiveris/bin/Audiveris
     ports:
       - "3000:3000"

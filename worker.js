@@ -326,15 +326,15 @@ function createPin(inner, outer, angleRad, side, includeBottomGrooves) {
   const g = getGeom(includeBottomGrooves);
   const sizeX = outer - inner;
   const sizeY = 0.8;
-  const sizeZ = g.hGroove + g.overlap;
+  const sizeZ = g.hGroove;
   let pin = cuboid({
     size: [sizeX, sizeY, sizeZ],
     center: [sizeX / 2, sizeY / 2, sizeZ / 2]
   });
   if (side === "B") {
-    pin = translate([inner, -0.5, -g.overlap], pin);
+    pin = translate([inner, -0.5, 0], pin);
   } else {
-    pin = translate([inner, -0.5, g.hStock - g.hGroove - g.overlap], pin);
+    pin = translate([inner, -0.5, g.hStock - g.hGroove], pin);
   }
   pin = rotateZ(angleRad, pin);
   return pin;
@@ -381,6 +381,7 @@ async function run() {
 
     const rawNotes = buildNoteEvents(midi);
     const rawNotesB = midiB ? buildNoteEvents(midiB) : [];
+    // keep original note order
     if (!rawNotes.length) {
       parentPort.postMessage({ type: "error", error: "No notes found in MIDI." });
       return;

@@ -1,5 +1,6 @@
 const form = document.getElementById("uploadForm");
 const audioForm = document.getElementById("audioForm");
+const pdfForm = document.getElementById("pdfForm");
 const statusEl = document.getElementById("status");
 const fileLabel = document.getElementById("fileLabel");
 const fileLabelB = document.getElementById("fileLabelB");
@@ -18,6 +19,9 @@ const waveCanvas = document.getElementById("waveCanvas");
 const waveSelection = document.getElementById("waveSelection");
 const waveWrap = document.querySelector(".wave-wrap");
 const playhead = document.getElementById("playhead");
+
+const pdfLabel = document.getElementById("pdfLabel");
+const clearPdf = document.getElementById("clearPdf");
 
 const progressEl = document.getElementById("progress");
 const progressBar = progressEl.querySelector(".bar");
@@ -42,6 +46,13 @@ const stageLabelsAudio = {
   serialize: "Serializing STL...",
   send: "Sending download..."
 };
+const stageLabelsPdf = {
+  parse: "Running OMR (sheet music scan)...",
+  map: "Converting to MIDI...",
+  build: "Building disc geometry...",
+  serialize: "Serializing STL...",
+  send: "Sending download..."
+};
 let stageLabels = stageLabelsMidi;
 const stepTextMidi = {
   parse: "Parsing MIDI",
@@ -53,6 +64,13 @@ const stepTextMidi = {
 const stepTextAudio = {
   parse: "Parsing audio",
   map: "Extracting notes",
+  build: "Building disc geometry",
+  serialize: "Serializing STL",
+  send: "Sending download"
+};
+const stepTextPdf = {
+  parse: "Running OMR",
+  map: "Converting to MIDI",
   build: "Building disc geometry",
   serialize: "Serializing STL",
   send: "Sending download"
@@ -122,6 +140,7 @@ function setSummary(text) {
 
 const fileInputs = form.querySelectorAll("input[type=file]");
 const audioInput = audioForm.querySelector("input[type=file]");
+const pdfInput = pdfForm.querySelector("input[type=file]");
 
 function updateFileUI() {
   const fileA = fileInputs[0].files[0];
@@ -137,6 +156,12 @@ function updateAudioUI() {
   audioLabel.textContent = file ? file.name : "Select Audio (MP3/MP4/WAV)";
   clearAudio.classList.toggle("visible", Boolean(file));
   waveWrap.classList.toggle("active", Boolean(file));
+}
+
+function updatePdfUI() {
+  const file = pdfInput.files[0];
+  pdfLabel.textContent = file ? file.name : "Select Sheet Music (PDF)";
+  clearPdf.classList.toggle("visible", Boolean(file));
 }
 
 fileInputs[0].addEventListener("change", updateFileUI);
@@ -193,6 +218,14 @@ clearAudio.addEventListener("click", (e) => {
   audioInput.value = "";
   audioBuffer = null;
   updateAudioUI();
+});
+
+pdfInput.addEventListener("change", updatePdfUI);
+clearPdf.addEventListener("click", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  pdfInput.value = "";
+  updatePdfUI();
 });
 
 function drawWaveform(buffer) {
@@ -373,8 +406,8 @@ audioPlay.addEventListener("click", async () => {
 });
 
 async function runJob({ endpoint, formData, outputNameFallback, mode }) {
-  stageLabels = mode === "audio" ? stageLabelsAudio : stageLabelsMidi;
-  const stepText = mode === "audio" ? stepTextAudio : stepTextMidi;
+  stageLabels = mode === "audio" ? stageLabelsAudio : mode === "pdf" ? stageLabelsPdf : stageLabelsMidi;
+  const stepText = mode === "audio" ? stepTextAudio : mode === "pdf" ? stepTextPdf : stepTextMidi;
   stepItems.forEach((li) => {
     const key = li.getAttribute("data-stage");
     if (stepText[key]) li.textContent = stepText[key];
@@ -438,6 +471,30 @@ async function runJob({ endpoint, formData, outputNameFallback, mode }) {
   stepsEl.classList.remove("active");
   stopActivityTicker();
 }
+
+pdfForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const file = pdfInput.files[0];
+  if (!file) {
+    statusEl.textContent = "Please select a PDF file.";
+    return;
+  }
+  const formData = new FormData();
+  formData.append("pdf", file);
+
+  try {
+    await runJob({
+      endpoint: "/api/convert-pdf",
+      formData,
+      outputNameFallback: file.name.replace(/\\.pdf$/i, ""),
+      mode: "pdf"
+    });
+  } catch (err) {
+    statusEl.textContent = err.message;
+    statusEl.className = "status error";
+    stopActivityTicker();
+  }
+});
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
